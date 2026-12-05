@@ -51,7 +51,30 @@ data class WebAppManifest(
     val orientation: String?,
     val icons: List<ManifestIcon>,
     val manifestUrl: String?,
+    val shareTarget: WebAppShareTarget? = null,
 )
+
+/**
+ * The manifest's `share_target` (https://w3c.github.io/web-share-target/): where shared text and
+ * files go. Each parameter field holds the form field name the site asked for, or null.
+ */
+@Serializable
+data class WebAppShareTarget(
+    val action: String,
+    val post: Boolean = false,
+    val multipart: Boolean = false,
+    val title: String? = null,
+    val text: String? = null,
+    val url: String? = null,
+    val files: List<WebAppShareFiles> = emptyList(),
+) {
+    /** Takes shared text (or a shared link). */
+    val takesText: Boolean get() = title != null || text != null || url != null
+}
+
+/** One `params.files` entry: a form field and the file types it takes (MIME types or ".ext"). */
+@Serializable
+data class WebAppShareFiles(val name: String, val accept: List<String>)
 
 /** An app installed on the home screen. The shortcut carries only [id]; everything else lives here. */
 @Serializable
@@ -65,6 +88,7 @@ data class WebApp(
     val backgroundColor: Int? = null,
     val orientation: String? = null,
     val manifestUrl: String? = null,
+    val shareTarget: WebAppShareTarget? = null,
     val addedMs: Long = 0L,
     val checkedMs: Long = 0L,
 ) {
@@ -144,7 +168,53 @@ object WebAppManifests {
             orientation = root.string("orientation")?.lowercase(Locale.ROOT),
             icons = icons,
             manifestUrl = base.toString(),
+            shareTarget = (root["share_target"] as? JsonObject)?.let { shareTarget(it, base, scope) },
         )
+    }
+
+    /**
+     * Reads `share_target` as Chrome does: the action must be inside the app's scope; GET takes
+     * only text; files need POST with multipart/form-data. Anything invalid drops the target.
+     */
+    private fun shareTarget(root: JsonObject, base: URI, scope: URI): WebAppShareTarget? {
+        val action = root.string("action")?.let { resolve(base, it) }?.withoutFragment() ?: return null
+        if (!within(action.toString(), scope.toString())) return null
+        val post = when (root.string("method")?.uppercase(Locale.ROOT) ?: "GET") {
+            "GET" -> false
+            "POST" -> true
+            else -> return null
+        }
+        val multipart = when (root.string("enctype")?.lowercase(Locale.ROOT) ?: "application/x-www-form-urlencoded") {
+            "application/x-www-form-urlencoded" -> false
+            "multipart/form-data" -> true
+            else -> return null
+        }
+        if (multipart && !post) return null
+        val params = root["params"] as? JsonObject ?: return null
+        val files = when (val raw = params["files"]) {
+            is JsonObject -> listOf(raw)
+            is JsonArray -> raw.mapNotNull { it as? JsonObject }
+            else -> emptyList()
+        }.mapNotNull { entry ->
+            val name = entry.string("name") ?: return@mapNotNull null
+            val accept = when (val a = entry["accept"]) {
+                is JsonPrimitive -> listOfNotNull(a.contentOrNull)
+                is JsonArray -> a.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                else -> emptyList()
+            }.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
+            if (accept.isEmpty()) null else WebAppShareFiles(name, accept)
+        }
+        if (files.isNotEmpty() && !multipart) return null
+        val target = WebAppShareTarget(
+            action = action.toString(),
+            post = post,
+            multipart = multipart,
+            title = params.string("title"),
+            text = params.string("text"),
+            url = params.string("url"),
+            files = files,
+        )
+        return target.takeIf { it.takesText || it.files.isNotEmpty() }
     }
 
     /** A page with no (usable) manifest: a shortcut to the page, opened as an app only if it asks to be. */
@@ -292,6 +362,16 @@ object WebApps {
 
     fun byKey(key: String?): WebApp? = key?.let { apps[it] }
 
+    fun all(): List<WebApp> = apps.values.sortedBy { it.addedMs }
+
+    /** Forgets an app whose icon left the home screen. */
+    fun remove(key: String) {
+        if (apps.remove(key) == null) return
+        iconFile(key).delete()
+        val snapshot = all()
+        Store.writeAtomicAsync(file) { Store.json.encodeToString(listSerializer, snapshot).toByteArray() }
+    }
+
     /** The installed app whose scope holds [url], if any (the longest scope wins). */
     fun covering(url: String?): WebApp? {
         if (url.isNullOrBlank()) return null
@@ -300,7 +380,7 @@ object WebApps {
 
     fun save(app: WebApp) {
         apps[app.key] = app
-        val snapshot = apps.values.sortedBy { it.addedMs }
+        val snapshot = all()
         Store.writeAtomicAsync(file) { Store.json.encodeToString(listSerializer, snapshot).toByteArray() }
     }
 

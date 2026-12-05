@@ -57,11 +57,21 @@ class Installer(private val browser: Browser) {
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     browser.say("Added to Home Screen")
+                    syncShares()
                 }
             },
             IntentFilter(ACTION_PINNED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        // Apps whose icon was removed (or never placed) are forgotten, then the share sheet follows.
+        Store.ioScope.launch {
+            WebAppShares.prune(context)
+            WebAppShares.sync(context)
+        }
+    }
+
+    private fun syncShares() {
+        Store.ioScope.launch { WebAppShares.sync(context) }
     }
 
     @Serializable
@@ -188,6 +198,7 @@ class Installer(private val browser: Browser) {
             backgroundColor = manifest.backgroundColor,
             orientation = manifest.orientation,
             manifestUrl = manifest.manifestUrl,
+            shareTarget = manifest.shareTarget,
             addedMs = now,
             checkedMs = now,
         )
@@ -211,6 +222,7 @@ class Installer(private val browser: Browser) {
         if (pinned) {
             // Already on the home screen: bring its icon and name up to date instead of adding a copy.
             runCatching { ShortcutManagerCompat.updateShortcuts(context, listOf(info)) }
+            syncShares()
             browser.say("Already on your Home Screen")
             answerPage(current, accepted = true)
             return

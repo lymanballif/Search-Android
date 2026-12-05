@@ -21,6 +21,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -89,6 +90,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.searchbrowser.android.browser.ExternalLinks
+import com.searchbrowser.android.browser.SharePayload
+import com.searchbrowser.android.browser.SharedFile
+import com.searchbrowser.android.browser.WebAppShares
 import com.searchbrowser.android.browser.Tab
 import com.searchbrowser.android.data.Address
 import com.searchbrowser.android.data.Downloads
@@ -98,6 +102,7 @@ import com.searchbrowser.android.data.WebApp
 import com.searchbrowser.android.data.WebAppDisplay
 import com.searchbrowser.android.data.WebAppIcons
 import com.searchbrowser.android.data.WebAppManifests
+import com.searchbrowser.android.data.WebAppShareForms
 import com.searchbrowser.android.data.WebApps
 import com.searchbrowser.android.design.Palette
 import com.searchbrowser.android.design.SearchTheme
@@ -136,6 +141,9 @@ class WebAppActivity : AppCompatActivity() {
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var generation by mutableIntStateOf(0)
 
+    /** Files a share is handing to the page, served once at a secret path on the app's origin. */
+    private val shareFiles = java.util.concurrent.ConcurrentHashMap<String, SharedFile>()
+
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private val webMediaPermissions = WebMediaPermissions(this)
     private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -164,10 +172,11 @@ class WebAppActivity : AppCompatActivity() {
         val view = buildWebView(isPopup = false)
         web = view
         val restored = savedInstanceState?.getBundle(STATE_WEB)?.let { view.restoreState(it) }
-        if (restored == null || view.url.isNullOrBlank()) {
-            view.loadUrl(startUrlFor(intent))
-        } else {
-            splash = false
+        val share = if (savedInstanceState == null) sharePayload(intent) else null
+        when {
+            share != null -> deliverShare(view, share)
+            restored == null || view.url.isNullOrBlank() -> view.loadUrl(startUrlFor(intent))
+            else -> splash = false
         }
         registerBack()
 
@@ -216,7 +225,7 @@ class WebAppActivity : AppCompatActivity() {
                         outside = outside,
                         busy = loading,
                         onLeave = ::returnToApp,
-                        onBack = { web?.goBack() },
+                        onBack = { web?.let(::goBackInApp) },
                         onReload = { web?.reload() },
                         onOpenInBrowser = { url?.let(::openInBrowser) },
                     )
@@ -414,6 +423,14 @@ class WebAppActivity : AppCompatActivity() {
         }
 
         view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                // Only the share page's own fetches find these; the path is random and used once.
+                if (isPopup || shareFiles.isEmpty()) return null
+                val file = shareFiles.remove(request.url?.encodedPath ?: return null) ?: return null
+                val stream = runCatching { java.io.FileInputStream(file.path) }.getOrNull() ?: return null
+                return WebResourceResponse(file.type, null, stream)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
@@ -567,9 +584,66 @@ class WebAppActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        sharePayload(intent)?.let { share ->
+            exitFullscreen()
+            closePopup()
+            web?.let { deliverShare(it, share) }
+            return
+        }
         // Tapping the icon again comes back to where you were; a link into the app opens there.
         val asked = intent.dataString
         if (asked != null && asked != app.startUrl && WebAppManifests.within(asked, app.scope)) web?.loadUrl(asked)
+    }
+
+    private fun sharePayload(intent: Intent?): SharePayload? {
+        val raw = intent?.getStringExtra(EXTRA_SHARE) ?: return null
+        return runCatching { Store.json.decodeFromString(SharePayload.serializer(), raw) }.getOrNull()
+    }
+
+    /**
+     * Opens the app's share target with what was shared, as its manifest asks: a GET with the
+     * fields in the query, a form POST, or a multipart POST with the files. The multipart form is
+     * built in a page on the app's own origin, so the site's cookies and service worker see an
+     * ordinary form submission.
+     */
+    private fun deliverShare(view: WebView, share: SharePayload) {
+        val target = app.shareTarget
+        if (target == null) {
+            view.loadUrl(app.startUrl)
+            return
+        }
+        val fields = WebAppShareForms.fields(target, com.searchbrowser.android.data.SharedFields(share.title, share.text, share.url))
+        when {
+            !target.post -> view.loadUrl(WebAppShareForms.getUrl(target, fields))
+            !target.multipart -> view.postUrl(target.action, WebAppShareForms.urlEncoded(fields).toByteArray())
+            else -> {
+                shareFiles.clear()
+                val token = java.util.UUID.randomUUID().toString().replace("-", "")
+                val files = share.files.mapIndexed { i, file ->
+                    val path = "/$SHARE_PATH/$token/$i"
+                    shareFiles[path] = file
+                    org.json.JSONObject().put("field", file.field).put("name", file.name).put("type", file.type).put("src", path)
+                }
+                val data = org.json.JSONObject()
+                    .put("action", target.action)
+                    .put("start", app.startUrl)
+                    .put("fields", org.json.JSONArray(fields.map { org.json.JSONArray(listOf(it.first, it.second)) }))
+                    .put("files", org.json.JSONArray(files))
+                val html = SHARE_PAGE.replace("__DATA__", data.toString().replace("</", "<\\/"))
+                val base = target.action.substringBefore('#')
+                view.loadDataWithBaseURL(base, html, "text/html", "utf-8", "$base#$SHARE_MARK")
+            }
+        }
+    }
+
+    /** Steps back over the page that built a shared form, so Back doesn't post it again. */
+    private fun goBackInApp(view: WebView): Boolean {
+        val list = view.copyBackForwardList()
+        var index = list.currentIndex - 1
+        while (index >= 0 && list.getItemAtIndex(index)?.url?.endsWith("#$SHARE_MARK") == true) index--
+        if (index < 0) return false
+        view.goBackOrForward(index - list.currentIndex)
+        return true
     }
 
     /** Leaves pages outside the app: back to the last page inside it, or to its start. */
@@ -615,7 +689,7 @@ class WebAppActivity : AppCompatActivity() {
                 when {
                     exitFullscreen() -> Unit
                     child != null -> if (child.canGoBack()) child.goBack() else closePopup()
-                    web?.canGoBack() == true -> web?.goBack()
+                    web?.let(::goBackInApp) == true -> Unit
                     // Like a native app: back on the first page leaves it running in Recents.
                     else -> moveTaskToBack(true)
                 }
@@ -661,6 +735,7 @@ class WebAppActivity : AppCompatActivity() {
                 themeColor = manifest.themeColor ?: installed.themeColor,
                 backgroundColor = manifest.backgroundColor ?: installed.backgroundColor,
                 orientation = manifest.orientation,
+                shareTarget = manifest.shareTarget,
                 checkedMs = System.currentTimeMillis(),
             )
             WebApps.save(updated)
@@ -671,6 +746,7 @@ class WebAppActivity : AppCompatActivity() {
                 val bytes = ByteArrayOutputStream().also { rendered.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
                 Store.writeAtomic(WebApps.iconFile(updated.key), bytes)
             }
+            WebAppShares.sync(applicationContext)
             withContext(Dispatchers.Main) {
                 if (isDestroyed) return@withContext
                 app = updated
@@ -725,6 +801,9 @@ class WebAppActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_KEY = "com.searchbrowser.android.WEB_APP"
+        const val EXTRA_SHARE = "com.searchbrowser.android.WEB_APP_SHARE"
+        private const val SHARE_PATH = "__search_share__"
+        private const val SHARE_MARK = "search-share"
         private const val STATE_WEB = "web"
         private const val SPLASH_LIMIT_MS = 5_000L
         private const val REFRESH_EVERY_MS = 24L * 60 * 60 * 1000
@@ -735,22 +814,139 @@ class WebAppActivity : AppCompatActivity() {
                 .setClass(context, WebAppActivity::class.java)
                 .putExtra(EXTRA_KEY, app.key)
 
+        /**
+         * Tells pages they run as an installed app, as `display-mode` does in Chrome: both
+         * matchMedia('(display-mode: standalone)') and CSS `@media (display-mode: …)` rules,
+         * which are rewritten as style sheets arrive (same-origin and CORS-readable ones).
+         */
         private fun displayModeScript(mode: WebAppDisplay): String = """
             (function(){
+              if (window.__searchDisplayMode) return;
+              window.__searchDisplayMode = true;
               var mode = '${mode.css}';
-              var original = window.matchMedia;
-              if (!original || original.__search) return;
               var feature = /\(\s*display-mode\s*:\s*([a-z-]+)\s*\)/gi;
-              var patched = function(query){
-                var text = String(query);
-                if (!/display-mode/i.test(text)) return original.call(window, query);
-                return original.call(window, text.replace(feature, function(_, value){
+              function rewrite(text){
+                return String(text).replace(feature, function(_, value){
                   return value.toLowerCase() === mode ? '(min-width: 0px)' : '(max-width: 0.001px)';
-                }));
-              };
-              patched.__search = true;
-              window.matchMedia = patched;
+                });
+              }
+              var has = function(text){ return /display-mode/i.test(text); };
+
+              var original = window.matchMedia;
+              if (original) {
+                window.matchMedia = function(query){
+                  return original.call(window, has(query) ? rewrite(query) : query);
+                };
+              }
+
+              function walk(rules){
+                for (var i = 0; i < rules.length; i++) {
+                  var rule = rules[i];
+                  if (rule.media && has(rule.media.mediaText)) { try { rule.media.mediaText = rewrite(rule.media.mediaText); } catch (e) {} }
+                  if (rule.styleSheet) fix(rule.styleSheet);
+                  if (rule.cssRules) walk(rule.cssRules);
+                }
+              }
+              var copied = new WeakSet();
+              function fix(sheet){
+                if (!sheet) return;
+                if (sheet.media && has(sheet.media.mediaText)) { try { sheet.media.mediaText = rewrite(sheet.media.mediaText); } catch (e) {} }
+                var rules;
+                try { rules = sheet.cssRules; } catch (e) { rules = null; }
+                if (rules) { walk(rules); return; }
+                // Another site's sheet: read it again if it allows, and use a rewritten copy.
+                var owner = sheet.ownerNode;
+                if (!owner || !owner.href || copied.has(owner) || typeof CSSStyleSheet !== 'function') return;
+                copied.add(owner);
+                fetch(owner.href, { mode: 'cors', credentials: 'omit' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(text){
+                  if (!has(text)) return;
+                  var copy = new CSSStyleSheet({ baseURL: owner.href });
+                  copy.replaceSync(rewrite(text).replace(/@import[^;]*;/g, ''));
+                  sheet.disabled = true;
+                  document.adoptedStyleSheets = document.adoptedStyleSheets.concat([copy]);
+                }).catch(function(){});
+              }
+              function scan(){
+                var sheets = document.styleSheets;
+                for (var i = 0; i < sheets.length; i++) fix(sheets[i]);
+                document.querySelectorAll('link[media],style[media],source[media]').forEach(function(el){
+                  var m = el.getAttribute('media');
+                  if (has(m)) el.setAttribute('media', rewrite(m));
+                });
+              }
+
+              // Rules added from scripts (CSS-in-JS) and constructed sheets.
+              var proto = window.CSSStyleSheet && CSSStyleSheet.prototype;
+              if (proto) {
+                var insert = proto.insertRule;
+                proto.insertRule = function(rule, index){ return insert.call(this, has(rule) ? rewrite(rule) : rule, index); };
+                if (proto.replaceSync) { var rs = proto.replaceSync; proto.replaceSync = function(t){ return rs.call(this, has(t) ? rewrite(t) : t); }; }
+                if (proto.replace) { var rp = proto.replace; proto.replace = function(t){ return rp.call(this, has(t) ? rewrite(t) : t); }; }
+              }
+              var media = window.MediaList && MediaList.prototype;
+              if (media && media.appendMedium) {
+                var add = media.appendMedium;
+                media.appendMedium = function(m){ return add.call(this, has(m) ? rewrite(m) : m); };
+              }
+
+              var queued = false;
+              function soon(){ if (queued) return; queued = true; setTimeout(function(){ queued = false; scan(); }, 0); }
+              // Re-scan only when styles change, not on every DOM update.
+              var styled = /^(STYLE|LINK|SOURCE)$/;
+              new MutationObserver(function(list){
+                for (var i = 0; i < list.length; i++) {
+                  var m = list[i], t = m.target;
+                  if (m.type === 'attributes') { if (m.attributeName === 'media' || styled.test(t.nodeName)) return soon(); continue; }
+                  if (m.type === 'characterData') { if (t.parentNode && t.parentNode.nodeName === 'STYLE') return soon(); continue; }
+                  if (t.nodeName === 'STYLE') return soon();
+                  for (var j = 0; j < m.addedNodes.length; j++) {
+                    var n = m.addedNodes[j];
+                    if (styled.test(n.nodeName) || (n.querySelector && n.querySelector('style,link,source'))) return soon();
+                  }
+                }
+              }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['media', 'href'] });
+              document.addEventListener('load', function(e){ if (e.target && e.target.tagName === 'LINK') fix(e.target.sheet); }, true);
+              document.addEventListener('DOMContentLoaded', scan);
+              window.addEventListener('load', scan);
             })();
+        """.trimIndent()
+
+        /** Builds a shared multipart form on the app's origin and submits it once. */
+        private val SHARE_PAGE = """
+            <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body></body>
+            <script>
+            (function(){
+              var data = __DATA__;
+              var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+              if (nav && nav.type === 'back_forward') { location.replace(data.start); return; }
+              var form = document.createElement('form');
+              form.method = 'post';
+              form.enctype = 'multipart/form-data';
+              form.action = data.action;
+              data.fields.forEach(function(f){
+                var input = document.createElement('input');
+                input.type = 'hidden'; input.name = f[0]; input.value = f[1];
+                form.appendChild(input);
+              });
+              Promise.all(data.files.map(function(f){
+                return fetch(f.src).then(function(r){ return r.blob(); })
+                  .then(function(b){ return { field: f.field, file: new File([b], f.name, { type: f.type }) }; })
+                  .catch(function(){ return null; });
+              })).then(function(results){
+                var groups = {};
+                results.forEach(function(r){ if (r) (groups[r.field] = groups[r.field] || []).push(r.file); });
+                Object.keys(groups).forEach(function(field){
+                  var dt = new DataTransfer();
+                  groups[field].forEach(function(file){ dt.items.add(file); });
+                  var input = document.createElement('input');
+                  input.type = 'file'; input.name = field; input.multiple = true; input.files = dt.files;
+                  form.appendChild(input);
+                });
+                document.body.appendChild(form);
+                form.submit();
+              });
+            })();
+            </script>
         """.trimIndent()
 
         private val THEME_WATCH_SCRIPT = """

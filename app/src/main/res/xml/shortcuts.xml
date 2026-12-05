@@ -20,4 +20,31 @@
             android:targetPackage="com.searchbrowser.android"
             android:targetClass="com.searchbrowser.android.MainActivity" />
     </shortcut>
+    <!-- Installed web apps in the share sheet: their sharing shortcuts carry these categories. -->
+    <share-target android:targetClass="com.searchbrowser.android.ShareActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="com.searchbrowser.android.share.TEXT" />
+    </share-target>
+    <share-target android:targetClass="com.searchbrowser.android.ShareFiles">
+        <data android:mimeType="image/*" />
+        <category android:name="com.searchbrowser.android.share.IMAGE" />
+    </share-target>
+    <share-target android:targetClass="com.searchbrowser.android.ShareFiles">
+        <data android:mimeType="video/*" />
+        <category android:name="com.searchbrowser.android.share.VIDEO" />
+    </share-target>
+    <share-target android:targetClass="com.searchbrowser.android.ShareFiles">
+        <data android:mimeType="audio/*" />
+        <category android:name="com.searchbrowser.android.share.AUDIO" />
+    </share-target>
+    <share-target android:targetClass="com.searchbrowser.android.ShareFiles">
+        <data android:mimeType="application/*" />
+        <data android:mimeType="text/csv" />
+        <data android:mimeType="text/calendar" />
+        <data android:mimeType="text/x-vcard" />
+        <data android:mimeType="text/vcard" />
+        <data android:mimeType="text/html" />
+        <data android:mimeType="text/markdown" />
+        <category android:name="com.searchbrowser.android.share.FILE" />
+    </share-target>
 </shortcuts>
