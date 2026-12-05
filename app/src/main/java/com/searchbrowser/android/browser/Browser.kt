@@ -1428,14 +1428,12 @@ class Browser(val appContext: Context) {
                     return true // links inside Peek don't navigate away; tap promotes to full tab
                 }
                 if (scheme !in setOf("http", "https", "about", "data", "blob", "file")) {
-                    // External app links (mailto:, tel:, intent://, etc.)
-                    runCatching {
-                        val intent = if (scheme == "intent") {
-                            Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
-                        } else {
-                            Intent(Intent.ACTION_VIEW, uri)
-                        }.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                        appContext.startActivity(intent)
+                    // External app links (mailto:, tel:, intent://, etc.) only open from a user gesture.
+                    if (!request.hasGesture()) return true
+                    val intent = ExternalLinks.intentFor(uri) ?: return true
+                    val opened = runCatching { appContext.startActivity(intent) }.isSuccess
+                    if (!opened) {
+                        ExternalLinks.fallbackUrl(intent)?.let { fallback -> view.loadUrl(fallback) }
                     }
                     return true
                 }
