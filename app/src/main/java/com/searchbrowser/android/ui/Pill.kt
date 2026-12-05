@@ -34,6 +34,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
@@ -864,6 +866,14 @@ fun HeldMenu(
                         onClick = { Feel.tick(); onDismiss(); browser.siteSheet = true },
                     )
                     HeldDivider()
+                    if (!tab.isPrivate) {
+                        HeldRow(
+                            icon = if (tab.hasManifest) Icons.Rounded.InstallMobile else Icons.Rounded.AddToHomeScreen,
+                            title = tr(if (tab.hasManifest) "Install App" else "Add to Home Screen"),
+                            onClick = { Feel.tick(); onDismiss(); browser.installer.offer(tab) },
+                        )
+                        HeldDivider()
+                    }
                     HeldRow(
                         icon = Icons.Rounded.Print,
                         title = tr("Print / Save as PDF"),

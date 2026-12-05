@@ -559,6 +559,14 @@ private fun BrowserContent(
             },
         )
     }
+    browser.installer.offer?.let { offer ->
+        InstallDialog(
+            offer = offer,
+            pageHasManifest = browser.tabs.firstOrNull { it.id == offer.tabId }?.hasManifest == true,
+            onAdd = { Feel.done(); browser.installer.confirm() },
+            onCancel = { browser.installer.dismiss() },
+        )
+    }
     if (browser.askingFire) {
         AlertDialog(
             onDismissRequest = { browser.askingFire = false },

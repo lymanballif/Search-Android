@@ -96,6 +96,8 @@ class Tab(
     var duskNative: Boolean? = null
     var textZoom by mutableDoubleStateOf(1.0)
     var failure by mutableStateOf<TabFailure?>(null)
+    /** The page names a web app manifest, so it can be installed as an app. */
+    var hasManifest by mutableStateOf(false)
     var pull by mutableFloatStateOf(0f)
     var waking by mutableStateOf(false)
     var hasCommittedPage: Boolean = false
@@ -272,7 +274,7 @@ class Tab(
     }
 
     companion object {
-        private val EDGE_SCRIPT = """
+        internal val EDGE_SCRIPT = """
             (function(){
               var pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
               function rgb(c){ if (!c || /^rgba?\(/.test(c)) return c;

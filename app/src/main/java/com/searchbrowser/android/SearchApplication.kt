@@ -8,6 +8,7 @@ import com.searchbrowser.android.data.Prefs
 import com.searchbrowser.android.data.Sites
 import com.searchbrowser.android.data.Store
 import com.searchbrowser.android.data.Wallpaper
+import com.searchbrowser.android.data.WebApps
 import com.searchbrowser.android.design.Feel
 import com.searchbrowser.android.engine.Dusk
 import com.searchbrowser.android.engine.Shield
@@ -27,6 +28,7 @@ class SearchApplication : Application() {
         Bookmarks.init()
         FolderSync.init()
         Wallpaper.init()
+        WebApps.init()
 
         browser = Browser(this)
     }

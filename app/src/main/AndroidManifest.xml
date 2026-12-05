@@ -72,6 +72,16 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Installed web apps: one task each, opened from their home screen shortcuts. -->
+        <activity
+            android:name=".WebAppActivity"
+            android:autoRemoveFromRecents="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|fontWeightAdjustment|locale|density|layoutDirection"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

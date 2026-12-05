@@ -62,6 +62,8 @@ class SearchWebView(
     var isPeekMode: Boolean = false
     var onPeekTap: (() -> Unit)? = null
     internal var onBeforeLoad: ((String) -> Unit)? = null
+    /** When the person last touched the page: lets a page ask for things only right after a tap. */
+    @Volatile var lastTouchMs: Long = 0L
 
     private val defaultUserAgent: String
     private val touchSlop get() = ViewConfiguration.get(context).scaledTouchSlop
@@ -192,6 +194,9 @@ class SearchWebView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP) {
+            lastTouchMs = System.currentTimeMillis()
+        }
         if (isPeekMode) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

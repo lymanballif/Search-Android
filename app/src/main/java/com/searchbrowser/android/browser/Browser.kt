@@ -49,6 +49,7 @@ import com.searchbrowser.android.data.SitePrefs
 import com.searchbrowser.android.data.SiteSearch
 import com.searchbrowser.android.data.Sites
 import com.searchbrowser.android.data.Store
+import com.searchbrowser.android.data.WebApps
 import com.searchbrowser.android.data.Suggestion
 import com.searchbrowser.android.data.Veil
 import com.searchbrowser.android.data.Zap
@@ -163,6 +164,7 @@ class Browser(val appContext: Context) {
     val closed = mutableStateListOf<SessionEntry>()
     val history = History()
     val chrome = ChromeState()
+    val installer = Installer(this)
 
     /** Private tab veils kept in memory only for that tab. */
     private val passingVeils = mutableMapOf<String, MutableList<Veil>>()
@@ -1371,6 +1373,10 @@ class Browser(val appContext: Context) {
         if (css.isNotEmpty()) {
             scripts.add(DocumentStartScript(Zap.sheetScript("search-hidden", css)))
         }
+        // Lets a site's own install button work, unless the site is installed already.
+        if (!tab.isPrivate && !wv.isPeekMode && WebApps.covering(url) == null) {
+            scripts.add(DocumentStartScript(Installer.INSTALL_PROMPT_SCRIPT))
+        }
 
         wv.setDocumentStartScripts(scripts)
     }
@@ -1428,6 +1434,23 @@ class Browser(val appContext: Context) {
             attachInteractiveCallbacks(tab, wv)
         }
 
+        if (!forPeek && !tab.isPrivate) {
+            wv.addJavascriptInterface(object {
+                @JavascriptInterface
+                fun prompt() {
+                    mainHandler.post {
+                        // Only for the tab on screen, and only right after the person touched it.
+                        val touched = System.currentTimeMillis() - wv.lastTouchMs < 5_000L
+                        if (tab.id == activeId && tab.webView === wv && touched && installer.offer == null) {
+                            installer.offer(tab, fromPage = true)
+                        } else {
+                            wv.evaluateJavascript("window.__searchInstallChoice && window.__searchInstallChoice('dismissed')", null)
+                        }
+                    }
+                }
+            }, "SearchInstallBridge")
+        }
+
         wv.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             Downloads.start(appContext, url, userAgent, contentDisposition, mimetype, isPrivate = tab.isPrivate) { err ->
                 say(err)
@@ -1476,6 +1499,7 @@ class Browser(val appContext: Context) {
                 tab.loading = true
                 tab.failure = null
                 tab.reading = false
+                tab.hasManifest = false
                 if (!url.isNullOrBlank() && url != "about:blank") {
                     tab.hasCommittedPage = true
                     tab.address = url
@@ -1515,6 +1539,7 @@ class Browser(val appContext: Context) {
                         history.record(url, tab.title)
                     }
                     Favicons.fetch(view, url, tab.isPrivate) { bmp -> tab.icon = bmp }
+                    view.evaluateJavascript(Installer.HAS_MANIFEST_SCRIPT) { found -> tab.hasManifest = found == "true" }
                     val css = hidingCss(tab)
                     if (css.isNotEmpty()) wv.evaluateJavascript(Zap.sheetScript("search-hidden", css), null)
                     val shieldCss = Shield.cosmeticCssFor(url)
