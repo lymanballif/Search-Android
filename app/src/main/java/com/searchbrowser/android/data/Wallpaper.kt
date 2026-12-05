@@ -1,3 +1,6 @@
+// The platform ExifInterface's known bugs are in releases below this app's minSdk (26).
+@file:Suppress("ExifInterface")
+
 package com.searchbrowser.android.data
 
 import android.content.Context
