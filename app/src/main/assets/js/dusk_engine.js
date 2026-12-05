@@ -99,9 +99,21 @@ function (config) {
   var words = function (v) { return split(v, function (ch) { return ch === ' ' || ch === '\t' || ch === '\n'; }).filter(Boolean); };
   var layers = function (v) { return split(v, function (ch) { return ch === ','; }); };
   var colourish = /^(var\(|#|rgba?\(|hsla?\(|hwb\(|lab\(|lch\(|oklab\(|oklch\(|color\(|light-dark\()/i;
-  // Every colour in a gradient, as a ground. A var() that turns out to
-  // be a length makes the twin invalid, and the site's gradient stays.
+  // Every colour in a gradient, as a ground. A var() is only taken dark
+  // when the page defines it as a colour: wrapped round anything else
+  // (a length, an angle) it would make the whole gradient invalid when
+  // the value is known, and the box would lose its background entirely.
   var stops = /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)|var\([^()]*(?:\([^()]*\)[^()]*)*\)|\b(?:white|black)\b/gi;
+  var rootStyle = null;
+  var colourVar = function (c) {
+    var name = /^var\(\s*(--[^,\s)]+)\s*(?:,([\s\S]*))?\)$/i.exec(c);
+    if (!name) return false;
+    try {
+      rootStyle = rootStyle || getComputedStyle(doc.documentElement);
+      var value = rootStyle.getPropertyValue(name[1]).trim() || (name[2] || '').trim();
+      return value !== '' && CSS.supports('color', value);
+    } catch (e) { return false; }
+  };
   var called = function (layer) { return layer.slice(0, layer.indexOf('(')).trim().toLowerCase(); };
   var isGradient = function (layer) { return called(layer).slice(-'gradient'.length) === 'gradient'; };
   // A picture's address, made whole against its sheet: the twin's sheet
@@ -116,7 +128,9 @@ function (config) {
   // Null where a layer can't be carried over (image-set()).
   var gradient = function (v, base) {
     var out = layers(v).map(function (layer) {
-      if (isGradient(layer)) return layer.replace(stops, function (c) { return BG(c); });
+      if (isGradient(layer)) {
+        return layer.replace(stops, function (c) { return /^var\(/i.test(c) && !colourVar(c) ? c : BG(c); });
+      }
       if (called(layer) === 'url') return whole(layer, base);
       return layer.trim() === 'none' ? layer : null;
     });

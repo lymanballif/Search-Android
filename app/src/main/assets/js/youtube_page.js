@@ -106,8 +106,15 @@
     }
   } catch (e) {}
   try {
-    var X = XMLHttpRequest.prototype, open = X.open, send = X.send, asked = new WeakMap();
+    var X = XMLHttpRequest.prototype, open = X.open, send = X.send, asked = new WeakMap(),
+        shadowed = new WeakSet(),
+        faked = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseURL'];
     X.open = ({ open(method, u) {
+      // A reused request must read its real state again, not the answer faked last time.
+      if (shadowed.has(this)) {
+        shadowed.delete(this);
+        for (var i = 0; i < faked.length; i++) delete this[faked[i]];
+      }
       if (answered(u)) asked.set(this, String(new URL(u, location.href))); else asked.delete(this);
       return apply(open, this, arguments);
     } }).open;
@@ -115,12 +122,11 @@
       var u = asked.get(this);
       if (!u) return apply(send, this, arguments);
       var request = this;
-      define(request, 'readyState', { value: 4 });
-      define(request, 'status', { value: 200 });
-      define(request, 'statusText', { value: 'OK' });
-      define(request, 'responseText', { value: '' });
-      define(request, 'response', { value: '' });
-      define(request, 'responseURL', { value: u });
+      var values = [4, 200, 'OK', '', '', u];
+      for (var i = 0; i < faked.length; i++) {
+        define(request, faked[i], { value: values[i], configurable: true });
+      }
+      shadowed.add(request);
       setTimeout(function () {
         request.dispatchEvent(new Event('readystatechange'));
         request.dispatchEvent(new ProgressEvent('load'));

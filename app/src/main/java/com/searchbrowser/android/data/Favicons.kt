@@ -27,7 +27,20 @@ import java.util.concurrent.ConcurrentHashMap
 object Favicons {
     private val memory = ConcurrentHashMap<String, Bitmap>()
     private val busy = ConcurrentHashMap.newKeySet<String>()
-    private val missing = ConcurrentHashMap.newKeySet<String>()
+    // Sites with no usable icon, and when we found that out; tried again after MISSING_RETRY_MS.
+    private val missing = ConcurrentHashMap<String, Long>()
+    private const val MISSING_RETRY_MS = 6L * 60 * 60 * 1000
+
+    // Bumped by forgetAll(): a download started before it must not store what it fetched.
+    @Volatile private var generation = 0
+    private val diskLock = Any()
+
+    private fun isMissing(key: String): Boolean {
+        val since = missing[key] ?: return false
+        if (System.currentTimeMillis() - since < MISSING_RETRY_MS) return true
+        missing.remove(key, since)
+        return false
+    }
     private val absent = ConcurrentHashMap.newKeySet<String>()
 
     var revision by mutableIntStateOf(0)
@@ -50,11 +63,14 @@ object Favicons {
     }
 
     fun forgetAll() {
-        memory.clear()
-        missing.clear()
-        absent.clear()
+        synchronized(diskLock) {
+            generation++
+            memory.clear()
+            missing.clear()
+            absent.clear()
+        }
         Store.ioScope.launch {
-            folder.deleteRecursively()
+            synchronized(diskLock) { folder.deleteRecursively() }
         }
         revision++
     }
@@ -92,14 +108,15 @@ object Favicons {
                 return
             }
         }
-        if (busy.contains(k) || missing.contains(k)) return
+        if (busy.contains(k) || isMissing(k)) return
         busy.add(k)
+        val started = generation
 
         webView.evaluateJavascript(PROBE_JS) { raw ->
             val declared = parseProbe(raw)
             val candidates = rank(declared, urlString)
             Store.ioScope.launch {
-                download(candidates, k, keepOnDisk = !isPrivate)
+                download(candidates, k, keepOnDisk = !isPrivate, started = started)
             }
         }
     }
@@ -111,35 +128,39 @@ object Favicons {
             onArrived?.invoke(k, it)
             return
         }
-        if (busy.contains(k) || missing.contains(k)) return
+        if (busy.contains(k) || isMissing(k)) return
         val uri = runCatching { Uri.parse(urlString) }.getOrNull() ?: return
         val host = uri.host ?: return
         val scheme = uri.scheme ?: "https"
         val portPart = if (uri.port > 0) ":${uri.port}" else ""
         val origin = "$scheme://$host$portPart"
         busy.add(k)
+        val started = generation
         Store.ioScope.launch {
-            download(listOf("$origin/apple-touch-icon.png", "$origin/favicon.ico"), k, keepOnDisk = true)
+            download(listOf("$origin/apple-touch-icon.png", "$origin/favicon.ico"), k, keepOnDisk = true, started = started)
         }
     }
 
-    private suspend fun download(candidates: List<String>, key: String, keepOnDisk: Boolean) {
+    private suspend fun download(candidates: List<String>, key: String, keepOnDisk: Boolean, started: Int) {
         try {
             for (candidate in candidates) {
+                if (generation != started) return
                 val bytes = fetchBytes(candidate) ?: continue
                 val squared = squareBitmap(bytes) ?: continue
-                memory[key] = squared.first
-                absent.remove(key)
-                if (keepOnDisk) {
-                    Store.writeAtomic(file(key), squared.second)
+                synchronized(diskLock) {
+                    if (generation != started) return
+                    memory[key] = squared.first
+                    absent.remove(key)
+                    if (keepOnDisk) Store.writeAtomic(file(key), squared.second)
                 }
                 withContext(Dispatchers.Main) {
+                    if (generation != started) return@withContext
                     onArrived?.invoke(key, squared.first)
                     revision++
                 }
                 return
             }
-            missing.add(key)
+            if (generation == started) missing[key] = System.currentTimeMillis()
         } finally {
             busy.remove(key)
         }

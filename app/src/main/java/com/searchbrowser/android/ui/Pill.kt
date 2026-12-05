@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -206,7 +207,7 @@ fun PillBar(
                     ) {
                         Icon(
                             imageVector = if (overTabs) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = if (overTabs) "Bookmarks" else "Back",
+                            contentDescription = tr(if (overTabs) "Bookmarks" else "Back"),
                             tint = colors.ink.copy(alpha = if (backEnabled) 1f else 0.35f),
                             modifier = Modifier
                                 .size(if (overTabs) 20.dp else 24.dp)
@@ -234,6 +235,11 @@ fun PillBar(
             }
 
             // Center Pill Capsule
+            // The drag handler outlives recompositions, so it reads the latest callbacks through these.
+            val currentWalk by rememberUpdatedState(onWalk)
+            val currentWalked by rememberUpdatedState(onWalked)
+            val currentLift by rememberUpdatedState(onLift)
+            val currentLifted by rememberUpdatedState(onLifted)
             Box(modifier = Modifier.weight(1f)) {
                 GlassSurface(
                     shape = CircleShape,
@@ -252,16 +258,16 @@ fun PillBar(
                                 },
                                 onDragEnd = {
                                     when (axis) {
-                                        PillDragAxis.WALK -> onWalked(totalDx, lastDx * 30f)
-                                        PillDragAxis.LIFT -> onLifted(totalDy, lastDy * 30f)
+                                        PillDragAxis.WALK -> currentWalked(totalDx, lastDx * 30f)
+                                        PillDragAxis.LIFT -> currentLifted(totalDy, lastDy * 30f)
                                         else -> Unit
                                     }
                                     axis = PillDragAxis.NONE
                                 },
                                 onDragCancel = {
                                     when (axis) {
-                                        PillDragAxis.WALK -> onWalked(0f, 0f)
-                                        PillDragAxis.LIFT -> onLifted(0f, 0f)
+                                        PillDragAxis.WALK -> currentWalked(0f, 0f)
+                                        PillDragAxis.LIFT -> currentLifted(0f, 0f)
                                         else -> Unit
                                     }
                                     axis = PillDragAxis.NONE
@@ -285,11 +291,11 @@ fun PillBar(
                                     when (axis) {
                                         PillDragAxis.WALK -> {
                                             change.consume()
-                                            onWalk(totalDx)
+                                            currentWalk(totalDx)
                                         }
                                         PillDragAxis.LIFT -> {
                                             change.consume()
-                                            onLift(totalDy)
+                                            currentLift(totalDy)
                                         }
                                         else -> Unit
                                     }
@@ -335,7 +341,7 @@ fun PillBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
-                                contentDescription = "Fire button",
+                                contentDescription = tr("Fire button"),
                                 tint = colors.muted,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -375,7 +381,7 @@ fun PillBar(
                             if (!tucked && heading == null && tab.isPrivate) {
                                 Icon(
                                     imageVector = Icons.Rounded.VisibilityOff,
-                                    contentDescription = "Private",
+                                    contentDescription = tr("Private"),
                                     tint = colors.muted,
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -422,7 +428,7 @@ fun PillBar(
                         ) {
                             Icon(
                                 imageVector = if (tab.loading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                contentDescription = if (tab.loading) "Stop" else "Reload",
+                                contentDescription = tr(if (tab.loading) "Stop" else "Reload"),
                                 tint = colors.muted,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -510,7 +516,7 @@ fun PillBar(
                         if (overTabs) {
                             Icon(
                                 imageVector = Icons.Rounded.Devices,
-                                contentDescription = "Other devices",
+                                contentDescription = tr("Other devices"),
                                 tint = colors.ink,
                                 modifier = Modifier.size(20.dp).align(Alignment.Center),
                             )
@@ -518,7 +524,7 @@ fun PillBar(
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 Icon(
                                     imageVector = Icons.Rounded.FilterNone,
-                                    contentDescription = "Tabs ($tabCount)",
+                                    contentDescription = tr("Tabs (%d)", tabCount),
                                     tint = colors.ink,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -621,7 +627,7 @@ fun HeldMenu(
                     SiteIcon(url = tab.address, size = 28.dp)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tab.address?.let { Address.host(it) } ?: "New Tab",
+                            text = tab.address?.let { Address.host(it) } ?: tr("New Tab"),
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.ink,

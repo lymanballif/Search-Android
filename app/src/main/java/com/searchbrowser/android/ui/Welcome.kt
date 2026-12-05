@@ -1,5 +1,6 @@
 package com.searchbrowser.android.ui
 
+import com.searchbrowser.android.design.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -112,14 +113,14 @@ fun WelcomeScreen(
                 }
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text = step.title,
+                    text = tr(step.title),
                     fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.ink,
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    text = step.body,
+                    text = tr(step.body),
                     fontSize = 16.sp,
                     color = colors.muted,
                     textAlign = TextAlign.Center,
@@ -164,7 +165,7 @@ fun WelcomeScreen(
                 },
         ) {
             Text(
-                text = if (pagerState.currentPage < steps.lastIndex) "Next" else "Start browsing",
+                text = tr(if (pagerState.currentPage < steps.lastIndex) "Next" else "Start browsing"),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 color = colors.ink,

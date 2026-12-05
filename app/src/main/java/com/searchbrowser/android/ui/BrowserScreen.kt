@@ -190,7 +190,7 @@ private fun BrowserContent(
             if (abs(walkOffset) <= widthPx * 0.33f) null
             else {
                 val target = browser.neighbour(if (walkOffset < 0f) 1 else -1)
-                target?.short ?: if (walkOffset < 0f) "New tab" else null
+                target?.short ?: if (walkOffset < 0f) tr("New tab") else null
             }
         }
 
@@ -216,7 +216,7 @@ private fun BrowserContent(
                         .graphicsLayer { translationX = widthPx + gapPx + walkOffset }
                         .clip(RoundedCornerShape(pageCorner)),
                 ) {
-                    TabSnapshotCard(tab = browser.neighbour(1))
+                    browser.neighbour(1).let { next -> TabSnapshotCard(tab = next, hidden = next?.isPrivate == true && browser.locked) }
                 }
             }
             if (walkOffset > 1f) {
@@ -226,7 +226,7 @@ private fun BrowserContent(
                         .graphicsLayer { translationX = -(widthPx + gapPx) + walkOffset }
                         .clip(RoundedCornerShape(pageCorner)),
                 ) {
-                    TabSnapshotCard(tab = browser.neighbour(-1))
+                    browser.neighbour(-1).let { next -> TabSnapshotCard(tab = next, hidden = next?.isPrivate == true && browser.locked) }
                 }
             }
 
@@ -376,7 +376,7 @@ private fun BrowserContent(
                                 if (targetTab != null) {
                                     browser.select(targetTab)
                                 } else {
-                                    browser.newTab()
+                                    browser.newTab(private = browser.active?.isPrivate == true)
                                 }
                                 Feel.land()
                                 walkAnim.snapTo(0f)
@@ -526,7 +526,7 @@ private fun BrowserContent(
         AlertDialog(
             onDismissRequest = { browser.askingCloseAll = false },
             title = {
-                Text(if (browser.pinnedCount > 0) "Close every tab but the pinned ones?" else "Close every tab?")
+                Text(tr(if (browser.pinnedCount > 0) "Close every tab but the pinned ones?" else "Close every tab?"))
             },
             confirmButton = {
                 TextButton(
@@ -536,18 +536,18 @@ private fun BrowserContent(
                         browser.closeAll()
                     },
                 ) {
-                    Text(if (loose == 1) "Close 1 Tab" else "Close $loose Tabs", color = Color(0xFFD93025))
+                    Text(if (loose == 1) tr("Close 1 Tab") else tr("Close %d Tabs", loose), color = Color(0xFFD93025))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { browser.askingCloseAll = false }) { Text("Cancel") }
+                TextButton(onClick = { browser.askingCloseAll = false }) { Text(tr("Cancel")) }
             },
         )
     }
     if (browser.askingFire) {
         AlertDialog(
             onDismissRequest = { browser.askingFire = false },
-            title = { Text("Clear Everything?") },
+            title = { Text(tr("Clear Everything?")) },
             text = {
                 Text(tr("Close every tab and clear history and website data? Pins stay. You'll be signed out of every site."))
             },
@@ -564,7 +564,7 @@ private fun BrowserContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { browser.askingFire = false }) { Text("Cancel") }
+                TextButton(onClick = { browser.askingFire = false }) { Text(tr("Cancel")) }
             },
         )
     }

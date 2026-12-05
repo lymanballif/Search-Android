@@ -72,7 +72,7 @@ fun SiteSettingsSheet(
     val context = LocalContext.current
     val _sitesRev = Sites.revision
     val prefs = remember(tab.address, _sitesRev) { Sites.prefs(tab.address) }
-    val host = tab.address?.let(Address::host) ?: "This site"
+    val host = tab.address?.let(Address::host) ?: tr("This site")
     val hostLower = tab.address?.let(Address::hostOrNull)
     val blocking = Shield.enabled && !Shield.isPaused(hostLower)
     val veils = browser.veils(tab)
@@ -241,7 +241,7 @@ fun SiteSettingsSheet(
             }
             if (veils.isNotEmpty()) {
                 Text(
-                    text = "Tap a line to highlight it on the page.",
+                    text = tr("Tap a line to highlight it on the page."),
                     fontSize = 12.5.sp,
                     color = colors.muted,
                     modifier = Modifier.padding(start = 12.dp),

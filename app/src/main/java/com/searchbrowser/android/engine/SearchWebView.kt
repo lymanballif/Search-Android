@@ -375,6 +375,17 @@ class SearchWebView(
         const val DESKTOP_UA =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+        /**
+         * The cookie store a tab's requests use. Call on the main thread. Null when a private
+         * tab's profile doesn't exist yet (so it has no cookies).
+         */
+        fun cookieManager(isPrivate: Boolean): android.webkit.CookieManager? {
+            if (!isPrivate || !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                return runCatching { android.webkit.CookieManager.getInstance() }.getOrNull()
+            }
+            return runCatching { ProfileStore.getInstance().getProfile(PRIVATE_PROFILE_NAME)?.cookieManager }.getOrNull()
+        }
+
         fun clearPrivateProfile() {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                 runCatching {

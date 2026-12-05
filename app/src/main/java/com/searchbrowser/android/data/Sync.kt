@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -78,12 +80,16 @@ object FolderSync {
         set(value) = Store.prefs.edit().putBoolean("sync.pinsCleared", value).apply()
 
     val pinSpace: String
-        get() {
-            val chosen = Prefs.syncSpace
-            val ids = spaces.map { it.id }
-            if (chosen != null && (ids.isEmpty() || ids.contains(chosen))) return chosen
-            return ids.firstOrNull() ?: FIRST_SPACE_ID
-        }
+        get() = pinSpaceFor(Prefs.syncSpace, spaces)
+
+    internal fun pinSpaceFor(chosen: String?, known: List<SpaceInfo>): String {
+        val ids = known.map { it.id }
+        if (chosen != null && (ids.isEmpty() || ids.contains(chosen))) return chosen
+        return ids.firstOrNull() ?: FIRST_SPACE_ID
+    }
+
+    // Publishes run one at a time so two saves can't write the same file at once.
+    private val publishing = Mutex()
 
     fun init() {
         var id = Store.prefs.getString("sync.deviceId", null)
@@ -103,6 +109,8 @@ object FolderSync {
     ) {
         if (!Prefs.sync) return
         val treeUriStr = Prefs.syncFolderUri ?: return
+        val chosenSpace = Prefs.syncSpace
+        val knownSpaces = spaces
         Store.ioScope.launch {
             runCatching {
                 val treeUri = Uri.parse(treeUriStr)
@@ -117,6 +125,7 @@ object FolderSync {
                 var foundBookmarks: List<Bookmark>? = null
                 var foundPins: List<PinDef>? = null
                 var foundSettings: SharedSettings? = null
+                val pinFiles = HashMap<String, String>()
 
                 for (doc in root.listFiles()) {
                     val name = doc.name ?: continue
@@ -135,13 +144,17 @@ object FolderSync {
                         name == "bookmarks.json" -> {
                             foundBookmarks = runCatching { Store.json.decodeFromString<List<Bookmark>>(raw) }.getOrNull()
                         }
-                        name == "pins.$pinSpace.json" -> {
-                            foundPins = runCatching { Store.json.decodeFromString<List<PinDef>>(raw) }.getOrNull()
-                        }
+                        name.startsWith("pins.") -> pinFiles[name] = raw
                         name == "settings.json" -> {
                             foundSettings = runCatching { Store.json.decodeFromString<SharedSettings>(raw) }.getOrNull()
                         }
                     }
+                }
+
+                // Which pins file applies depends on spaces.json, which may be listed after it.
+                val space = pinSpaceFor(chosenSpace, foundSpaces ?: knownSpaces)
+                pinFiles["pins.$space.json"]?.let { raw ->
+                    foundPins = runCatching { Store.json.decodeFromString<List<PinDef>>(raw) }.getOrNull()
                 }
 
                 withContext(Dispatchers.Main) {
@@ -154,8 +167,11 @@ object FolderSync {
                         }
                     }
                     foundSettings?.let { Prefs.adopt(it) }
-                    if (Prefs.syncPins && foundPins != null && foundPins.isNotEmpty()) {
-                        onAdoptPins(foundPins)
+                    // An empty list is ignored, as before: pins are never removed here because
+                    // another device has none.
+                    val pins = foundPins
+                    if (Prefs.syncPins && !pins.isNullOrEmpty()) {
+                        onAdoptPins(pins)
                     }
                 }
             }.onFailure { err ->
@@ -173,20 +189,28 @@ object FolderSync {
     ) {
         if (!Prefs.sync) return
         val treeUriStr = Prefs.syncFolderUri ?: return
+        // Read app state here on the main thread; the I/O below only sees these copies.
+        val space = pinSpace
+        val writePins = Prefs.syncPins && (pinDefs.isNotEmpty() || pinsClearedByHand)
+        val bookmarks = Bookmarks.roots
+        val writeBookmarks = bookmarks.isNotEmpty() || Bookmarks.emptiedByHand
+        val settings = Prefs.shared
         Store.ioScope.launch {
-            runCatching {
-                val root = DocumentFile.fromTreeUri(context, Uri.parse(treeUriStr)) ?: return@launch
-                if (!root.canWrite()) return@launch
+            publishing.withLock {
+                runCatching {
+                    val root = DocumentFile.fromTreeUri(context, Uri.parse(treeUriStr)) ?: return@withLock
+                    if (!root.canWrite()) return@withLock
 
-                writeJson(context, root, "device.$deviceId.json", Store.json.encodeToString(deviceTabs))
-                if (Prefs.syncPins && (pinDefs.isNotEmpty() || pinsClearedByHand)) {
-                    writeJson(context, root, "pins.$pinSpace.json", Store.json.encodeToString(pinDefs))
-                    pinsClearedByHand = false
+                    writeJson(context, root, "device.$deviceId.json", Store.json.encodeToString(deviceTabs))
+                    if (writePins) {
+                        writeJson(context, root, "pins.$space.json", Store.json.encodeToString(pinDefs))
+                        pinsClearedByHand = false
+                    }
+                    if (writeBookmarks) {
+                        writeJson(context, root, "bookmarks.json", Store.json.encodeToString(bookmarks))
+                    }
+                    writeJson(context, root, "settings.json", Store.json.encodeToString(settings))
                 }
-                if (Bookmarks.roots.isNotEmpty() || Bookmarks.emptiedByHand) {
-                    writeJson(context, root, "bookmarks.json", Store.json.encodeToString(Bookmarks.roots))
-                }
-                writeJson(context, root, "settings.json", Store.json.encodeToString(Prefs.shared))
             }
         }
     }

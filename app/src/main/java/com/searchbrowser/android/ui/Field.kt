@@ -386,7 +386,7 @@ fun FieldOverlay(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Cancel,
-                                        contentDescription = "Clear",
+                                        contentDescription = tr("Clear"),
                                         tint = colors.faint,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -488,7 +488,7 @@ private fun SuggestionsCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.NorthWest,
-                                contentDescription = "Fill In",
+                                contentDescription = tr("Fill In"),
                                 tint = colors.muted,
                                 modifier = Modifier.size(16.dp),
                             )

@@ -3,9 +3,11 @@ package com.searchbrowser.android.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlin.math.exp
@@ -163,16 +165,43 @@ class History {
         }
     }
 
+    /**
+     * Saves soon after the first change, without restarting the wait for each later change,
+     * so steady browsing can't postpone the save indefinitely. Visits are copied on the main
+     * thread, which owns them, before the write happens on the I/O thread.
+     */
     private fun scheduleSave() {
-        saveJob?.cancel()
+        if (saveJob?.isActive == true) return
         saveJob = Store.ioScope.launch {
             delay(1500)
-            val now = System.currentTimeMillis()
-            val snapshot = visits.values
-                .sortedByDescending { frecency(it, now) }
-                .take(1000)
-            val bytes = Store.json.encodeToString(snapshot).toByteArray(Charsets.UTF_8)
+            val bytes = withContext(Dispatchers.Main) { snapshot() }
             Store.writeAtomic(Store.file("history.json"), bytes)
         }
+    }
+
+    /** Writes pending changes now, for when the app leaves the foreground. */
+    fun flush() {
+        if (saveJob?.isActive != true) return
+        saveJob?.cancel()
+        val bytes = snapshot()
+        saveJob = Store.ioScope.launch { Store.writeAtomic(Store.file("history.json"), bytes) }
+    }
+
+    private fun snapshot(): ByteArray {
+        val now = System.currentTimeMillis()
+        val kept = visits.values
+            .sortedByDescending { frecency(it, now) }
+            .take(MAX_VISITS)
+            .map { it.copy() }
+        // Keep memory bounded like the file: drop what the file no longer holds.
+        if (visits.size > MAX_VISITS) {
+            val keys = kept.mapTo(HashSet()) { it.key }
+            visits.keys.retainAll(keys)
+        }
+        return Store.json.encodeToString(kept).toByteArray(Charsets.UTF_8)
+    }
+
+    private companion object {
+        const val MAX_VISITS = 1000
     }
 }

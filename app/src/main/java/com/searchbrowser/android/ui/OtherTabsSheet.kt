@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +69,7 @@ fun OtherTabsDialog(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { browser.refreshSync() }) {
-                        Text("Refresh", color = colors.muted)
+                        Text(tr("Refresh"), color = colors.muted)
                     }
                     TextButton(onClick = onDismiss) {
                         Text(tr("Done"), color = colors.ink, fontWeight = FontWeight.Medium)
@@ -95,9 +96,9 @@ fun OtherTabsDialog(
                         devices.forEach { (id, device) ->
                             item(key = "header_$id") {
                                 val title = when {
-                                    device.name.isNotBlank() -> "On ${device.name}"
-                                    device.platform == "macos" -> "On your Mac"
-                                    else -> "On another device"
+                                    device.name.isNotBlank() -> tr("On %s", device.name)
+                                    device.platform == "macos" -> tr("On your Mac")
+                                    else -> tr("On another device")
                                 }
                                 Text(
                                     text = title.uppercase(),
@@ -109,14 +110,14 @@ fun OtherTabsDialog(
                             if (device.tabs.isEmpty()) {
                                 item(key = "empty_$id") {
                                     Text(
-                                        text = "No open tabs.",
+                                        text = tr("No open tabs."),
                                         fontSize = 14.sp,
                                         color = colors.muted,
                                         modifier = Modifier.padding(horizontal = 12.dp),
                                     )
                                 }
                             } else {
-                                items(device.tabs, key = { "${id}_${it.url}" }) { page ->
+                                itemsIndexed(device.tabs, key = { index, page -> "${id}_${index}_${page.url}" }) { _, page ->
                                     SheetCard {
                                         Column(
                                             modifier = Modifier

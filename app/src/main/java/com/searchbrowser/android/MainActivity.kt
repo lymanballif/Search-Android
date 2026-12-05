@@ -242,9 +242,20 @@ class MainActivity : AppCompatActivity() {
         val bm = BiometricManager.from(this)
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if (bm.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            browser.unlockPrivate()
-            return
+        when (bm.canAuthenticate(authenticators)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> Unit
+            // No screen lock or biometrics at all: there is nothing to unlock with, so don't lock.
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
+            -> {
+                browser.unlockPrivate()
+                return
+            }
+            // Temporarily unavailable or unknown: stay locked rather than open without asking.
+            else -> {
+                browser.say("Can't unlock private tabs right now")
+                return
+            }
         }
         val executor = ContextCompat.getMainExecutor(this)
         val prompt = BiometricPrompt(

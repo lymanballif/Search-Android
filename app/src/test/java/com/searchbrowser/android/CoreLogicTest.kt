@@ -5,6 +5,8 @@ import com.searchbrowser.android.data.Address
 import com.searchbrowser.android.data.Bookmark
 import com.searchbrowser.android.data.Bookmarks
 import com.searchbrowser.android.data.Engine
+import com.searchbrowser.android.data.FolderSync
+import com.searchbrowser.android.data.SpaceInfo
 import com.searchbrowser.android.data.SitePrefs
 import com.searchbrowser.android.data.SiteSearch
 import com.searchbrowser.android.data.Sites
@@ -179,5 +181,44 @@ class CoreLogicTest {
         assertEquals("Rechercher sur YouTube", Strings.tr("Search %s", "YouTube", locale = fr))
         assertEquals("Bloquer pubs et traqueurs", Strings.tr("Block ads and trackers", locale = fr))
         assertEquals("Sombre", Strings.tr("Dark", locale = fr))
+    }
+
+    @Test
+    fun localAddressesUseHttpAndLookalikesDoNot() {
+        assertEquals("http://127.0.0.1:8080", Address.url("127.0.0.1:8080"))
+        assertEquals("http://172.20.0.4", Address.url("172.20.0.4"))
+        assertEquals("https://172.32.0.4", Address.url("172.32.0.4"))
+        assertEquals("http://[::1]:3000/", Address.url("[::1]:3000/"))
+        assertEquals("https://192.168.example.com", Address.url("192.168.example.com"))
+        assertEquals("https://10.example.com", Address.url("10.example.com"))
+        assertNull(Address.url("[::1"))
+        assertNull(Address.url("999.1.1.1"))
+    }
+
+    @Test
+    fun siteSearchHomeKeepsItsSection() {
+        val maps = SiteSearch.builtIn.first { it.name == "Google Maps" }
+        assertEquals("https://www.google.com/maps", maps.home)
+        val figma = SiteSearch.builtIn.first { it.name == "Figma Community" }
+        assertEquals("https://www.figma.com/community", figma.home)
+        val github = SiteSearch.builtIn.first { it.name == "GitHub" }
+        assertEquals("https://www.github.com", github.home)
+    }
+
+    @Test
+    fun pinSpaceFollowsTheSpacesJustRead() {
+        val spaces = listOf(SpaceInfo("a", "Home"), SpaceInfo("b", "Work"))
+        assertEquals("b", FolderSync.pinSpaceFor("b", spaces))
+        assertEquals("a", FolderSync.pinSpaceFor("gone", spaces))
+        assertEquals("gone", FolderSync.pinSpaceFor("gone", emptyList()))
+        assertEquals(FolderSync.FIRST_SPACE_ID, FolderSync.pinSpaceFor(null, emptyList()))
+    }
+
+    @Test
+    fun frenchCoversAppearanceChoices() {
+        val french = Locale.FRENCH
+        assertEquals("Comme l’appareil", Strings.tr("Same as device", locale = french))
+        assertEquals("Comme le téléphone", Strings.tr("Same as phone", locale = french))
+        assertEquals("Annuler", Strings.tr("Cancel", locale = french))
     }
 }

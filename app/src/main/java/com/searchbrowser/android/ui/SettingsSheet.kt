@@ -40,10 +40,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,9 +99,20 @@ fun SettingsDialog(
     var askingHistory by remember { mutableStateOf(false) }
     var askingData by remember { mutableStateOf(false) }
 
+    var isDefaultBrowser by remember { mutableStateOf(isDefaultBrowser(context)) }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
-    ) { }
+    ) { isDefaultBrowser = isDefaultBrowser(context) }
+
+    // The choice can also change in system Settings, so check again whenever the app returns.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) isDefaultBrowser = isDefaultBrowser(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val wallpaperPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -123,11 +138,6 @@ fun SettingsDialog(
         }
     }
 
-    val isDefaultBrowser = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            (context.getSystemService(RoleManager::class.java))?.isRoleHeld(RoleManager.ROLE_BROWSER) ?: false
-        } else false
-    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -173,8 +183,8 @@ fun SettingsDialog(
                 ) {
                     // Default browser
                     SectionBlock(
-                        footer = if (isDefaultBrowser) "Links you tap in other apps open here."
-                        else "Make Search your default browser so links from other apps open here.",
+                        footer = if (isDefaultBrowser) tr("Links you tap in other apps open here.")
+                        else tr("Make Search your default browser so links from other apps open here."),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -195,8 +205,8 @@ fun SettingsDialog(
                                 }
                                 .padding(horizontal = 16.dp),
                         ) {
-                            Text("Default browser app", fontSize = 15.5.sp, color = colors.ink, modifier = Modifier.weight(1f))
-                            Text(if (isDefaultBrowser) "Search" else "Another app", fontSize = 14.5.sp, color = colors.muted)
+                            Text(tr("Default browser app"), fontSize = 15.5.sp, color = colors.ink, modifier = Modifier.weight(1f))
+                            Text(if (isDefaultBrowser) tr("Search") else tr("Another app"), fontSize = 14.5.sp, color = colors.muted)
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.faint, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -204,9 +214,9 @@ fun SettingsDialog(
                     // Search engine
                     SectionBlock(
                         footer = if (Prefs.engineSuggestions) {
-                            "Suggestions come from ${Prefs.engine.displayName(Prefs.customEngine)} as you type. Never in private tabs."
+                            tr("Suggestions come from %s as you type. Never in private tabs.", Prefs.engine.displayName(Prefs.customEngine))
                         } else {
-                            "Nothing you type leaves your phone until you press Go."
+                            tr("Nothing you type leaves your phone until you press Go.")
                         },
                     ) {
                         var engineMenu by remember { mutableStateOf(false) }
@@ -266,12 +276,12 @@ fun SettingsDialog(
                     }
 
                     // On New tab
-                    SectionBlock(header = "ON NEW TAB") {
-                        SiteToggleRow("Bookmarks", Prefs.startBookmarks) { Prefs.updateStartBookmarks(it) }
+                    SectionBlock(header = tr("ON NEW TAB")) {
+                        SiteToggleRow(tr("Bookmarks"), Prefs.startBookmarks) { Prefs.updateStartBookmarks(it) }
                         SheetDivider()
-                        SiteToggleRow("Often visited", Prefs.startOften) { Prefs.updateStartOften(it) }
+                        SiteToggleRow(tr("Often visited"), Prefs.startOften) { Prefs.updateStartOften(it) }
                         SheetDivider()
-                        SiteToggleRow("Swipe left for all bookmarks", Prefs.startPages) { Prefs.updateStartPages(it) }
+                        SiteToggleRow(tr("Swipe left for all bookmarks"), Prefs.startPages) { Prefs.updateStartPages(it) }
                         SheetDivider()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +296,7 @@ fun SettingsDialog(
                                 .padding(horizontal = 16.dp),
                         ) {
                             Text(
-                                text = if (Wallpaper.image == null) "Choose a Wallpaper…" else "Change Wallpaper…",
+                                text = if (Wallpaper.image == null) tr("Choose a Wallpaper…") else tr("Change Wallpaper…"),
                                 fontSize = 15.5.sp,
                                 color = colors.ink,
                                 modifier = Modifier.weight(1f),
@@ -318,7 +328,7 @@ fun SettingsDialog(
                     }
 
                     // Tabs & Private Lock
-                    SectionBlock(footer = "Pinned tabs never close by themselves.") {
+                    SectionBlock(footer = tr("Pinned tabs never close by themselves.")) {
                         var closeMenu by remember { mutableStateOf(false) }
                         Box {
                             Row(
@@ -342,11 +352,11 @@ fun SettingsDialog(
                             }
                         }
                         SheetDivider()
-                        SiteToggleRow("Lock private tabs", Prefs.lockPrivate) { Prefs.updateLockPrivate(it) }
+                        SiteToggleRow(tr("Lock private tabs"), Prefs.lockPrivate) { Prefs.updateLockPrivate(it) }
                     }
 
                     // Shield
-                    SectionBlock(footer = "If a site breaks, hold the pill to allow ads there.") {
+                    SectionBlock(footer = tr("If a site breaks, hold the pill to allow ads there.")) {
                         SiteToggleRow(
                             title = tr("Block ads and trackers"),
                             checked = Prefs.shield,
@@ -359,11 +369,11 @@ fun SettingsDialog(
 
                     // Folder Sync (SYNC.md compatible)
                     SectionBlock(
-                        header = "SYNC",
-                        footer = "Syncs tabs, pins, bookmarks and settings using Search's open JSON format in a folder you choose (Syncthing, Nextcloud, Drive). No server of ours; never private tabs.",
+                        header = tr("SYNC"),
+                        footer = tr("Syncs tabs, pins, bookmarks and settings using Search's open JSON format in a folder you choose (Syncthing, Nextcloud, Drive). No server of ours; never private tabs."),
                     ) {
                         SiteToggleRow(
-                            title = "Sync through a folder",
+                            title = tr("Sync through a folder"),
                             checked = Prefs.sync,
                             onCheckedChange = { on ->
                                 if (on && Prefs.syncFolderUri == null) {
@@ -384,18 +394,18 @@ fun SettingsDialog(
                                 .padding(horizontal = 16.dp),
                         ) {
                             Text(
-                                text = if (Prefs.syncFolderUri == null) "Choose Sync Folder…" else "Change Sync Folder…",
+                                text = if (Prefs.syncFolderUri == null) tr("Choose Sync Folder…") else tr("Change Sync Folder…"),
                                 fontSize = 15.5.sp,
                                 color = colors.ink,
                                 modifier = Modifier.weight(1f),
                             )
                             if (Prefs.syncFolderUri != null) {
-                                Text("Connected", fontSize = 13.5.sp, color = colors.muted)
+                                Text(tr("Connected"), fontSize = 13.5.sp, color = colors.muted)
                             }
                         }
                         if (Prefs.sync) {
                             SheetDivider()
-                            SiteToggleRow("Sync pins", Prefs.syncPins) { on ->
+                            SiteToggleRow(tr("Sync pins"), Prefs.syncPins) { on ->
                                 Prefs.updateSyncPins(on)
                                 if (on) browser.refreshSync() else browser.adoptPins(emptyList(), dropping = true)
                             }
@@ -412,7 +422,7 @@ fun SettingsDialog(
                     }
 
                     // Appearance
-                    SectionBlock(header = "APPEARANCE") {
+                    SectionBlock(header = tr("APPEARANCE")) {
                         Look.entries.forEachIndexed { idx, look ->
                             if (idx > 0) SheetDivider()
                             Row(
@@ -436,15 +446,15 @@ fun SettingsDialog(
 
                     // Navigation & Dark Pages
                     SectionBlock(
-                        footer = "Swipe anywhere: right for back, left for forward, from anywhere on the page. Dark pages: light sites go dark with Search.",
+                        footer = tr("Swipe anywhere: right for back, left for forward, from anywhere on the page. Dark pages: light sites go dark with Search."),
                     ) {
-                        SiteToggleRow("Reload button", Prefs.reloadButton) { Prefs.updateReloadButton(it) }
+                        SiteToggleRow(tr("Reload button"), Prefs.reloadButton) { Prefs.updateReloadButton(it) }
                         SheetDivider()
-                        SiteToggleRow("Hide the bar while scrolling", Prefs.hideBar) { Prefs.updateHideBar(it) }
+                        SiteToggleRow(tr("Hide the bar while scrolling"), Prefs.hideBar) { Prefs.updateHideBar(it) }
                         SheetDivider()
-                        SiteToggleRow("Swipe anywhere to go back", Prefs.swipeAnywhere) { Prefs.updateSwipeAnywhere(it) }
+                        SiteToggleRow(tr("Swipe anywhere to go back"), Prefs.swipeAnywhere) { Prefs.updateSwipeAnywhere(it) }
                         SheetDivider()
-                        SiteToggleRow("Dark pages", Prefs.darkPages) {
+                        SiteToggleRow(tr("Dark pages"), Prefs.darkPages) {
                             Prefs.updateDarkPages(it)
                             browser.redusk()
                         }
@@ -452,13 +462,13 @@ fun SettingsDialog(
 
                     if (browser.roomy) {
                         SectionBlock {
-                            SiteToggleRow("Sidebar", Prefs.sidebar) { Prefs.updateSidebar(it) }
+                            SiteToggleRow(tr("Sidebar"), Prefs.sidebar) { Prefs.updateSidebar(it) }
                         }
                     }
 
                     // Privacy / Data / Fire button
                     SectionBlock(
-                        footer = "History and site data stay on this device. Fire button: a flame in the pill closes every tab but your pins and clears history and website data in one tap.",
+                        footer = tr("History and site data stay on this device. Fire button: a flame in the pill closes every tab but your pins and clears history and website data in one tap."),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -482,11 +492,11 @@ fun SettingsDialog(
                             Text(tr("Clear Cookies and Website Data"), fontSize = 15.5.sp, color = Color(0xFFD93025))
                         }
                         SheetDivider()
-                        SiteToggleRow("Fire button", Prefs.fireButton) { Prefs.updateFireButton(it) }
+                        SiteToggleRow(tr("Fire button"), Prefs.fireButton) { Prefs.updateFireButton(it) }
                     }
 
                     // About
-                    SectionBlock(footer = "Built native for Android with full Search-iOS parity. No telemetry, no analytics.") {
+                    SectionBlock(footer = tr("Built native for Android with full Search-iOS parity. No telemetry, no analytics.")) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -498,7 +508,7 @@ fun SettingsDialog(
                                 }
                                 .padding(horizontal = 16.dp),
                         ) {
-                            Text("Search-iOS reference", fontSize = 15.5.sp, color = colors.ink, modifier = Modifier.weight(1f))
+                            Text(tr("Search-iOS reference"), fontSize = 15.5.sp, color = colors.ink, modifier = Modifier.weight(1f))
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.faint, modifier = Modifier.size(18.dp))
                         }
                         SheetDivider()
@@ -559,7 +569,7 @@ fun SettingsDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { askingHistory = false }) { Text("Cancel") }
+                TextButton(onClick = { askingHistory = false }) { Text(tr("Cancel")) }
             },
         )
     }
@@ -578,11 +588,11 @@ fun SettingsDialog(
                         browser.say("Website data cleared")
                     },
                 ) {
-                    Text("Clear", color = Color(0xFFD93025))
+                    Text(tr("Clear"), color = Color(0xFFD93025))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { askingData = false }) { Text("Cancel") }
+                TextButton(onClick = { askingData = false }) { Text(tr("Cancel")) }
             },
         )
     }
@@ -614,4 +624,15 @@ private fun SectionBlock(
             )
         }
     }
+}
+
+private fun isDefaultBrowser(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        return context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_BROWSER) ?: false
+    }
+    val probe = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
+    val handler = runCatching {
+        context.packageManager.resolveActivity(probe, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+    }.getOrNull()
+    return handler?.activityInfo?.packageName == context.packageName
 }

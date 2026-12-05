@@ -79,7 +79,7 @@ fun BrowserSidebar(
                 Spacer(Modifier.weight(1f))
                 SidebarIconButton(
                     icon = if (browser.privateView) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    label = if (browser.privateView) "Tabs" else "Private",
+                    label = tr(if (browser.privateView) "Tabs" else "Private"),
                     onClick = { browser.privateView = !browser.privateView },
                 )
             }
@@ -138,7 +138,7 @@ fun BrowserSidebar(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = if (browser.privateView) "New private tab" else "New tab",
+                            text = tr(if (browser.privateView) "New private tab" else "New tab"),
                             fontSize = 15.sp,
                             color = colors.muted,
                         )

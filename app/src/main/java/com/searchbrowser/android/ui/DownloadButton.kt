@@ -73,7 +73,7 @@ fun DownloadFloatingButton(
                         }
                         Icon(
                             imageVector = Icons.Rounded.ArrowDownward,
-                            contentDescription = "Downloading",
+                            contentDescription = tr("Downloading"),
                             tint = colors.ink,
                             modifier = Modifier.size(13.dp),
                         )
@@ -82,7 +82,7 @@ fun DownloadFloatingButton(
                 is DownloadShown.Done -> {
                     Icon(
                         imageVector = Icons.Rounded.Check,
-                        contentDescription = "Download finished",
+                        contentDescription = tr("Download finished"),
                         tint = colors.ink,
                         modifier = Modifier.size(18.dp).align(Alignment.Center),
                     )
@@ -90,7 +90,7 @@ fun DownloadFloatingButton(
                 DownloadShown.Failed -> {
                     Icon(
                         imageVector = Icons.Rounded.PriorityHigh,
-                        contentDescription = "Download failed",
+                        contentDescription = tr("Download failed"),
                         tint = colors.ink,
                         modifier = Modifier.size(18.dp).align(Alignment.Center),
                     )
@@ -102,7 +102,7 @@ fun DownloadFloatingButton(
             when (shown) {
                 is DownloadShown.Done -> {
                     DropdownMenuItem(
-                        text = { Text("Open ${shown.fileName}") },
+                        text = { Text(tr("Open %s", shown.fileName)) },
                         onClick = {
                             menuOpen = false
                             Downloads.dismiss()
@@ -142,7 +142,7 @@ fun DownloadFloatingButton(
                 }
                 DownloadShown.Failed -> {
                     DropdownMenuItem(
-                        text = { Text("Dismiss") },
+                        text = { Text(tr("Dismiss")) },
                         onClick = {
                             menuOpen = false
                             Downloads.dismiss()

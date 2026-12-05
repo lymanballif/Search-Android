@@ -37,6 +37,10 @@ object Bookmarks {
         if (!file.exists()) return
         runCatching {
             roots = Store.json.decodeFromString<List<Bookmark>>(file.readText())
+        }.onFailure {
+            // Keep the unreadable file: the next save would otherwise replace it with nothing.
+            val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH-mm-ss", Locale.US).format(Date())
+            runCatching { file.copyTo(Store.file("bookmarks.unreadable-$stamp.json"), overwrite = false) }
         }
     }
 

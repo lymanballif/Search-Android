@@ -237,7 +237,7 @@ private fun TabsHeader(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "Close All",
+                contentDescription = tr("Close All"),
                 tint = if (looseEmpty) colors.off else colors.ink,
                 modifier = Modifier.size(18.dp).align(Alignment.Center),
             )
@@ -277,7 +277,7 @@ private fun TabsHeader(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "More",
+                    contentDescription = tr("More"),
                     tint = colors.ink,
                     modifier = Modifier.size(20.dp).align(Alignment.Center),
                 )
@@ -340,7 +340,7 @@ private fun TabsHeader(
                 )
                 if (browser.roomy) {
                     DropdownMenuItem(
-                        text = { Text(if (Prefs.sidebar) "Hide Sidebar" else "Show Sidebar") },
+                        text = { Text(tr(if (Prefs.sidebar) "Hide Sidebar" else "Show Sidebar")) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ViewSidebar, null, modifier = Modifier.size(18.dp)) },
                         onClick = {
                             moreOpen = false
@@ -457,7 +457,7 @@ private fun TabGridCard(
             .pointerInput(tab.id) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
-                        if (shiftX < -160f) {
+                        if (shiftX < -60.dp.toPx()) {
                             Feel.tick()
                             browser.close(tab)
                         }
@@ -522,7 +522,7 @@ private fun TabGridCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close Tab",
+                            contentDescription = tr("Close Tab"),
                             tint = colors.ink.copy(alpha = 0.78f),
                             modifier = Modifier.size(13.dp),
                         )
@@ -568,12 +568,12 @@ private fun TabDeckMode(
                 .padding(vertical = 18.dp)
                 .graphicsLayer {
                     translationY = liftY
-                    alpha = (1f + (liftY / 700f).coerceAtMost(0f)).coerceIn(0.2f, 1f)
+                    alpha = (1f + (liftY / 260.dp.toPx()).coerceAtMost(0f)).coerceIn(0.2f, 1f)
                 }
                 .pointerInput(tab.id) {
                     detectVerticalDragGestures(
                         onDragEnd = {
-                            if (liftY < -180f) {
+                            if (liftY < -70.dp.toPx()) {
                                 Feel.tick()
                                 browser.close(tab)
                             }
@@ -596,7 +596,7 @@ private fun TabDeckMode(
                         onLongClick = { Feel.nudge(); menuOpen = true },
                     ),
             ) {
-                CardNameRow(tab = tab, live = true, hidden = hidden)
+                CardNameRow(tab = tab, live = live, hidden = hidden)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -783,7 +783,7 @@ fun SwipeableTabLine(
                 }
             }
             Text(
-                text = if (hidden) "Private tab" else tab.label,
+                text = if (hidden) tr("Private tab") else tab.label,
                 fontSize = 15.sp,
                 color = if (live) colors.ink else colors.muted,
                 maxLines = 1,
@@ -1024,7 +1024,7 @@ private fun CardNameRow(tab: Tab, live: Boolean, hidden: Boolean) {
             Icon(Icons.Rounded.VisibilityOff, null, tint = colors.muted, modifier = Modifier.size(11.dp))
         }
         Text(
-            text = if (hidden) "Private tab" else tab.label,
+            text = if (hidden) tr("Private tab") else tab.label,
             fontSize = 12.5.sp,
             fontWeight = if (live) FontWeight.SemiBold else FontWeight.Normal,
             color = if (live) colors.ink else colors.muted,

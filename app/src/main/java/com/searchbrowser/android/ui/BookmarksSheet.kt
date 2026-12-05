@@ -85,13 +85,13 @@ fun BookmarksDialog(
                 ) {
                     if (path.isNotEmpty()) {
                         IconButton(onClick = { path.removeAt(path.lastIndex) }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = colors.ink)
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"), tint = colors.ink)
                         }
                     } else {
                         Spacer(Modifier.size(12.dp))
                     }
                     Text(
-                        text = currentFolder?.title ?: "Bookmarks",
+                        text = currentFolder?.title ?: tr("Bookmarks"),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.ink,
@@ -112,9 +112,9 @@ fun BookmarksDialog(
                     ) {
                         Text(
                             text = if (Prefs.sync) {
-                                "No bookmarks yet. Add the page you're on; bookmarks from your sync folder show here too."
+                                tr("No bookmarks yet. Add the page you're on; bookmarks from your sync folder show here too.")
                             } else {
-                                "No bookmarks yet. Add the page you're on, or turn on folder sync in Settings."
+                                tr("No bookmarks yet. Add the page you're on, or turn on folder sync in Settings.")
                             },
                             fontSize = 15.sp,
                             color = colors.muted,
@@ -173,7 +173,7 @@ fun BookmarksDialog(
                                         onClick = { Feel.tick(); Bookmarks.remove(node.id) },
                                         modifier = Modifier.size(34.dp),
                                     ) {
-                                        Icon(Icons.Rounded.DeleteOutline, "Remove", tint = colors.muted, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.DeleteOutline, tr("Remove"), tint = colors.muted, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
